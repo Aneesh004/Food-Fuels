@@ -1,46 +1,30 @@
-// Groq AI Service for Food Recommendations
-const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY;
-
+// Food Recommendations Service (calls server-side Vercel function)
 export const generateFoodRecommendations = async (searchedFood, nutritionalData) => {
     try {
-        console.log('Starting Groq AI recommendation generation for:', searchedFood);
+        console.log('Starting recommendation generation for:', searchedFood);
 
-        const prompt = `You are an expert nutritionist. The user searched for "${searchedFood}" which has per 100g: Calories: ${nutritionalData.calories}, Protein: ${nutritionalData.protein_g}g, Carbs: ${nutritionalData.carbohydrates_total_g}g, Fat: ${nutritionalData.fat_total_g}g, Sugar: ${nutritionalData.sugar_g}g, Sodium: ${nutritionalData.sodium_mg}mg.
-
-Generate exactly 6 healthier food alternatives (NO recipes, only simple whole foods or common food items). 
-
-Each object must have: name (string), calories (number), protein (number), carbs (number), fat (number), description (string - why this is healthier than ${searchedFood}).
-
-Respond ONLY with a valid JSON object in the exact format {"recommendations": [ ... ]}. No markdown, no explanation.`;
-
-        console.log('Sending prompt to Groq...');
-        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        const response = await fetch('/api/recommendations', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${GROQ_API_KEY}`
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: 'openai/gpt-oss-20b',
-                messages: [{ role: 'user', content: prompt }],
-                temperature: 0.2,
-                reasoning_effort: 'low',
-                response_format: { type: 'json_object' }
+                searchedFood,
+                nutritionalData
             })
         });
 
         if (!response.ok) {
             const errorData = await response.text();
-            throw new Error(`Groq API error ${response.status}: ${errorData}`);
+            throw new Error(`Recommendations API error ${response.status}: ${errorData}`);
         }
 
         const data = await response.json();
-        const text = data.choices[0].message.content;
-        console.log('Raw Groq response:', text);
+        const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+        if (recommendations.length === 0) {
+            throw new Error('Empty recommendations returned');
+        }
 
-        const parsed = JSON.parse(text);
-        // Handle if Groq wraps the array in an object
-        const recommendations = Array.isArray(parsed) ? parsed : parsed.recommendations || parsed.alternatives || Object.values(parsed)[0];
         console.log('Parsed recommendations:', recommendations);
         return recommendations;
 
